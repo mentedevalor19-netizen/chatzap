@@ -2,6 +2,10 @@
 
 CRM de atendimento via WhatsApp construído exclusivamente sobre a API Oficial do WhatsApp Cloud API da Meta. A proposta é um chat rápido, limpo e profissional, com experiência próxima ao WhatsApp Web e arquitetura pronta para evoluir sem depender de APIs não oficiais.
 
+## Varios numeros e credenciais por cadastro
+
+Configure em **Admin > WhatsApp**. Consulte [o guia de migracao e configuracao](docs/whatsapp-connections.md) antes de atualizar uma instalacao existente. No ambiente, mantenha `WHATSAPP_CREDENTIALS_KEY` para criptografar os segredos.
+
 ## 1. Estrutura de Pastas
 
 ```txt
@@ -134,14 +138,14 @@ Base local: `http://localhost:4000/api/v1`
 | `GET`    | `/uploads/files/:fileName`                              | Download/URL pública local                                               |
 | `GET`    | `/whatsapp/media/:mediaId`                              | Proxy para reproduzir mídias inbound da Meta                             |
 | `GET`    | `/search?q=`                                            | Busca global                                                             |
-| `GET`    | `/webhooks/whatsapp`                                    | Verificação Meta                                                         |
-| `POST`   | `/webhooks/whatsapp`                                    | Recebimento de eventos Meta                                              |
+| `GET`    | `/webhooks/whatsapp/:connectionId`                                    | Verificação Meta                                                         |
+| `POST`   | `/webhooks/whatsapp/:connectionId`                                    | Recebimento de eventos Meta                                              |
 
 ## 4. Fluxo dos Webhooks
 
-1. Meta chama `GET /webhooks/whatsapp` com `hub.verify_token`.
-2. A API valida contra `WHATSAPP_WEBHOOK_VERIFY_TOKEN` e retorna `hub.challenge`.
-3. Meta envia eventos em `POST /webhooks/whatsapp`.
+1. Meta chama `GET /webhooks/whatsapp/:connectionId` com `hub.verify_token`.
+2. A API valida contra o hash do token de verificacao cadastrado na conexao e retorna `hub.challenge`.
+3. Meta envia eventos em `POST /webhooks/whatsapp/:connectionId`.
 4. O backend interpreta `messages` e `statuses`.
 5. Para mensagens recebidas, o backend faz upsert do contato por `waId`.
 6. Abre ou reutiliza uma conversa não finalizada.
@@ -275,10 +279,6 @@ Principais chaves:
 - `META_CAPI_CURRENCY`
 - `META_CAPI_SEND_LEAD_EVENTS`
 - `META_CAPI_SEND_PURCHASE_EVENTS`
-- `WHATSAPP_ACCESS_TOKEN`
-- `WHATSAPP_PHONE_NUMBER_ID`
-- `WHATSAPP_BUSINESS_ACCOUNT_ID`
-- `WHATSAPP_WEBHOOK_VERIFY_TOKEN`
 - `FUNNEL_ENABLED`
 - `FUNNEL_ASSIGN_TO_HUMAN`
 - `FUNNEL_MESSAGE_1` até `FUNNEL_MESSAGE_5`
@@ -309,7 +309,7 @@ URLs locais:
 
 - Frontend: `http://localhost:3000`
 - Backend: `http://localhost:4000/api/v1`
-- Webhook Meta: `https://seu-dominio.com/api/v1/webhooks/whatsapp`
+- Webhook Meta: `https://seu-dominio.com/api/v1/webhooks/whatsapp/:connectionId`
 
 ## 10. Implementação Incremental
 
@@ -329,7 +329,7 @@ URLs locais:
 14. Mídias: testar upload local, depois troca para upload direto na Cloud API ou storage público.
 15. Status: validar webhooks `sent`, `delivered`, `read` e `failed`.
 16. Busca: validar pesquisa por nome, telefone e conteúdo.
-17. Escala: adicionar filas, múltiplos números, chatbot/IA, integrações financeiras e políticas de retenção sem alterar o núcleo do chat.
+17. Escala: adicionar filas, chatbot/IA, integrações financeiras e políticas de retenção sem alterar o núcleo do chat.
 
 ## Validação
 
