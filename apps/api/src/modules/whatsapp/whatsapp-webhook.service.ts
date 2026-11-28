@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { WhatsappConnectionsService } from './whatsapp-connections.service';
 import { MessageStatus, MessageType, Prisma } from '@prisma/client';
 import { MetaConversionsService } from '../meta/meta-conversions.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -22,20 +22,21 @@ export class WhatsappWebhookService {
     private readonly whatsapp: WhatsappService,
     private readonly funnel: FunnelService,
     private readonly metaConversions: MetaConversionsService,
-    private readonly config: ConfigService,
+    private readonly connections: WhatsappConnectionsService,
   ) {}
 
-  async handle(payload: unknown) {
+  async handle(payload: unknown, source: { id: string; appSecret: string }) {
     const webhook = payload as WhatsappWebhookPayload;
     const changes = webhook.entry?.flatMap((entry) => entry.changes ?? []) ?? [];
 
     for (const change of changes) {
-      const organizationId = await this.resolveOrganizationId();
-
-      if (!organizationId) {
-        this.logger.warn('Webhook ignored because no organization exists');
-        continue;
-      }
+      const phoneNumberId = change.value?.metadata?.phone_number_id;
+      if (!phoneNumberId) continue;
+      const target = await this.prisma.whatsappConnection.findUnique({ where: { phoneNumberId } });
+      if (!target?.isActive) continue;
+      const connection = await this.connections.credentials(target.id);
+      if (connection.appSecret !== source.appSecret) continue;
+      const organizationId = connection.organizationId;
 
       const contacts = change.value?.contacts ?? [];
       const statuses = change.value?.statuses ?? [];
@@ -46,18 +47,19 @@ export class WhatsappWebhookService {
       );
 
       for (const status of statuses) {
-        await this.handleStatus(organizationId, status);
+        await this.handleStatus(organizationId, connection.id, status);
       }
 
       for (const message of messages) {
         const profile = contacts.find((contact) => contact.wa_id === message.from);
-        await this.handleInboundMessage(organizationId, message, profile?.profile?.name);
+        await this.handleInboundMessage(organizationId, connection.id, message, profile?.profile?.name);
       }
     }
   }
 
   private async handleInboundMessage(
     organizationId: string,
+    connectionId: string,
     message: WhatsappInboundMessage,
     profileName?: string,
   ) {
@@ -99,6 +101,7 @@ export class WhatsappWebhookService {
         where: {
           organizationId,
           contactId: contact.id,
+          whatsappConnectionId: connectionId,
           status: { not: 'CLOSED' },
         },
         orderBy: { updatedAt: 'desc' },
@@ -107,6 +110,7 @@ export class WhatsappWebhookService {
         data: {
           organizationId,
           contactId: contact.id,
+          whatsappConnectionId: connectionId,
           status: 'OPEN',
         },
       }));
@@ -148,6 +152,7 @@ export class WhatsappWebhookService {
         contact: {
           include: { tags: { include: { tag: true } } },
         },
+        whatsappConnection: { select: { id: true, name: true, displayPhone: true } },
         assignedTo: { select: { id: true, name: true, email: true } },
         messages: {
           take: 1,
@@ -176,7 +181,7 @@ export class WhatsappWebhookService {
       savedMessage,
     );
 
-    void this.whatsapp.markIncomingAsRead(message.id).catch(() => undefined);
+    void this.whatsapp.markIncomingAsRead(connectionId, message.id).catch(() => undefined);
     void this.funnel.startAfterFirstInbound(conversation.id);
 
     this.logger.log(
@@ -184,7 +189,7 @@ export class WhatsappWebhookService {
     );
   }
 
-  private async handleStatus(organizationId: string, status: WhatsappStatusUpdate) {
+  private async handleStatus(organizationId: string, connectionId: string, status: WhatsappStatusUpdate) {
     const mappedStatus = this.mapMessageStatus(status.status);
     const timestamp = this.fromUnixTimestamp(status.timestamp) ?? new Date();
     const updateData: Prisma.MessageUpdateInput = {
@@ -199,7 +204,7 @@ export class WhatsappWebhookService {
 
     const message = await this.prisma.message
       .update({
-        where: { waMessageId: status.id },
+        where: { waMessageId: status.id, organizationId, conversation: { whatsappConnectionId: connectionId } },
         data: updateData,
       })
       .catch(() => null);
@@ -312,29 +317,4 @@ export class WhatsappWebhookService {
     return Number.isFinite(seconds) ? new Date(seconds * 1000) : null;
   }
 
-  private async resolveOrganizationId() {
-    const configuredId = this.config.get<string>('DEFAULT_ORGANIZATION_ID');
-
-    if (configuredId) {
-      const organization = await this.prisma.organization.findUnique({
-        where: { id: configuredId },
-        select: { id: true },
-      });
-
-      if (organization) {
-        return organization.id;
-      }
-
-      this.logger.warn(
-        `DEFAULT_ORGANIZATION_ID=${configuredId} was not found; falling back to first organization`,
-      );
-    }
-
-    const organization = await this.prisma.organization.findFirst({
-      select: { id: true },
-      orderBy: { createdAt: 'asc' },
-    });
-
-    return organization?.id ?? null;
-  }
 }

@@ -1,3 +1,5 @@
+import { WhatsappConnectionsService } from './whatsapp-connections.service';
+import { WhatsappConnectionsController } from './whatsapp-connections.controller';
 import { Module } from '@nestjs/common';
 import { MetaModule } from '../meta/meta.module';
 import { RealtimeModule } from '../realtime/realtime.module';
@@ -13,11 +15,12 @@ import { WhatsappWebhookService } from './whatsapp-webhook.service';
   imports: [RealtimeModule, MetaModule],
   controllers: [
     WhatsappController,
+    WhatsappConnectionsController,
     WhatsappMediaController,
     FunnelController,
     FunnelAdminController,
   ],
-  providers: [WhatsappService, WhatsappWebhookService, FunnelService],
-  exports: [WhatsappService, FunnelService],
+  providers: [WhatsappConnectionsService, WhatsappService, WhatsappWebhookService, FunnelService],
+  exports: [WhatsappConnectionsService, WhatsappService, FunnelService],
 })
 export class WhatsappModule {}

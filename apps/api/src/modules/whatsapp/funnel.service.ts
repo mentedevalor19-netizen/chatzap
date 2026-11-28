@@ -182,6 +182,7 @@ export class FunnelService {
       where: {
         organizationId: conversation.organizationId,
         contactId: conversation.contactId,
+        conversation: { whatsappConnectionId: conversation.whatsappConnectionId },
         direction: 'INBOUND',
       },
     });
@@ -375,7 +376,7 @@ export class FunnelService {
     let savedMessage = draft;
 
     try {
-      const waMessageId = await this.sendStepThroughWhatsapp(options.to, options.step);
+      const waMessageId = await this.sendStepThroughWhatsapp(await this.whatsapp.forConversation(options.organizationId, options.conversationId), options.to, options.step);
       savedMessage = await this.prisma.message.update({
         where: { id: draft.id },
         data: {
@@ -420,12 +421,12 @@ export class FunnelService {
     return savedMessage;
   }
 
-  private sendStepThroughWhatsapp(to: string, step: FunnelStep) {
+  private sendStepThroughWhatsapp(connectionId: string, to: string, step: FunnelStep) {
     if (step.type === FunnelStepType.TEXT) {
-      return this.whatsapp.sendText(to, step.body ?? '');
+      return this.whatsapp.sendText(connectionId, to, step.body ?? '');
     }
 
-    return this.whatsapp.sendMedia({
+    return this.whatsapp.sendMedia(connectionId, {
       type: this.toMediaMessageType(step.type),
       to,
       mediaId: step.mediaId ?? undefined,
@@ -519,6 +520,7 @@ export class FunnelService {
         contact: {
           include: { tags: { include: { tag: true } } },
         },
+        whatsappConnection: { select: { id: true, name: true, displayPhone: true } },
         assignedTo: {
           select: { id: true, name: true, email: true },
         },

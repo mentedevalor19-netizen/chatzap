@@ -86,6 +86,7 @@ export function ChatPanel({ conversation }: { conversation?: ConversationSummary
               ) : null}
             </div>
             <p className="truncate text-xs text-muted-foreground">
+              {conversation.whatsappConnection ? `${conversation.whatsappConnection.name} (${conversation.whatsappConnection.displayPhone}) · ` : 'Sem conexão WhatsApp · '}
               {typing ? 'digitando...' : formatPhone(conversation.contact.phone)}
             </p>
           </div>

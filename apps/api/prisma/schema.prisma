@@ -88,6 +88,7 @@ model Organization {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  whatsappConnections  WhatsappConnection[]
   users                User[]
   contacts             Contact[]
   conversations        Conversation[]
@@ -158,7 +159,30 @@ model Contact {
   @@map("contacts")
 }
 
+model WhatsappConnection {
+  id String @id @default(cuid())
+  organizationId String @map("organization_id")
+  name String
+  phoneNumberId String @unique @map("phone_number_id")
+  displayPhone String @map("display_phone")
+  businessAccountId String @map("business_account_id")
+  graphApiVersion String @map("graph_api_version")
+  accessTokenEncrypted String @map("access_token_encrypted")
+  appSecretEncrypted String @map("app_secret_encrypted")
+  verifyTokenHash String @map("verify_token_hash")
+  isActive Boolean @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  conversations Conversation[]
+  @@index([organizationId])
+  @@map("whatsapp_connections")
+}
+
 model Conversation {
+  whatsappConnectionId String? @map("whatsapp_connection_id")
+  whatsappConnection WhatsappConnection? @relation(fields: [whatsappConnectionId], references: [id], onDelete: Restrict)
+  @@index([organizationId, whatsappConnectionId, contactId], map: "conversations_org_connection_contact_idx")
   id             String             @id @default(cuid())
   organizationId String             @map("organization_id")
   contactId      String             @map("contact_id")

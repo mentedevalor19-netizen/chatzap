@@ -1,3 +1,5 @@
+import { WhatsappConnectionsService } from './whatsapp-connections.service';
+import { PrismaService } from '../prisma/prisma.service';
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { MessageType } from '@prisma/client';
@@ -25,10 +27,16 @@ interface TemplateMessageOptions {
 
 @Injectable()
 export class WhatsappService {
-  constructor(private readonly config: ConfigService) {}
+  constructor(private readonly config: ConfigService, private readonly connections: WhatsappConnectionsService, private readonly prisma: PrismaService) {}
 
-  async sendText(to: string, text: string) {
-    return this.sendMessage({
+  async forConversation(organizationId: string, conversationId: string) {
+    const conversation = await this.prisma.conversation.findFirst({ where: { id: conversationId, organizationId } });
+    const credentials = await this.connections.credentials(conversation?.whatsappConnectionId ?? null, organizationId);
+    return credentials.id;
+  }
+
+  async sendText(connectionId: string, to: string, text: string) {
+    return this.sendMessage(connectionId, {
       messaging_product: 'whatsapp',
       recipient_type: 'individual',
       to,
@@ -40,7 +48,7 @@ export class WhatsappService {
     });
   }
 
-  async sendMedia(options: MediaMessageOptions) {
+  async sendMedia(connectionId: string, options: MediaMessageOptions) {
     const field = options.type.toLowerCase();
     const payload: Record<string, unknown> = {
       messaging_product: 'whatsapp',
@@ -55,14 +63,15 @@ export class WhatsappService {
       },
     };
 
-    return this.sendMessage(payload);
+    return this.sendMessage(connectionId, payload);
   }
 
   async sendLocation(
+    connectionId: string,
     to: string,
     location: { latitude: number; longitude: number; name?: string; address?: string },
   ) {
-    return this.sendMessage({
+    return this.sendMessage(connectionId, {
       messaging_product: 'whatsapp',
       recipient_type: 'individual',
       to,
@@ -71,8 +80,8 @@ export class WhatsappService {
     });
   }
 
-  async sendContact(to: string, contacts: unknown[]) {
-    return this.sendMessage({
+  async sendContact(connectionId: string, to: string, contacts: unknown[]) {
+    return this.sendMessage(connectionId, {
       messaging_product: 'whatsapp',
       recipient_type: 'individual',
       to,
@@ -81,8 +90,8 @@ export class WhatsappService {
     });
   }
 
-  async sendTemplate(options: TemplateMessageOptions) {
-    return this.sendMessage({
+  async sendTemplate(connectionId: string, options: TemplateMessageOptions) {
+    return this.sendMessage(connectionId, {
       messaging_product: 'whatsapp',
       to: options.to,
       type: 'template',
@@ -96,42 +105,44 @@ export class WhatsappService {
     });
   }
 
-  async markIncomingAsRead(messageId: string) {
-    return this.sendMessage({
+  async markIncomingAsRead(connectionId: string, messageId: string) {
+    return this.sendMessage(connectionId, {
       messaging_product: 'whatsapp',
       status: 'read',
       message_id: messageId,
     });
   }
 
-  async uploadMedia(file: Express.Multer.File) {
-    const phoneNumberId = this.getRequired('WHATSAPP_PHONE_NUMBER_ID');
+  async uploadMedia(connectionId: string, file: Express.Multer.File) {
+    const credentials = await this.connections.credentials(connectionId);
+    const phoneNumberId = credentials.phoneNumberId;
     const form = new FormData();
     const blob = new Blob([new Uint8Array(file.buffer)], { type: file.mimetype });
     form.append('file', blob, file.originalname);
     form.append('messaging_product', 'whatsapp');
     form.append('type', file.mimetype);
 
-    const response = await fetch(`${this.graphBase}/${phoneNumberId}/media`, {
+    const response = await fetch(`${this.graphBase(credentials.graphApiVersion)}/${phoneNumberId}/media`, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${this.getRequired('WHATSAPP_ACCESS_TOKEN')}`,
+        Authorization: `Bearer ${credentials.accessToken}`,
       },
       body: form,
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new ServiceUnavailableException(`WhatsApp media upload failed: ${errorText}`);
+      
+      throw new ServiceUnavailableException(`WhatsApp media upload failed: ${response.status}`);
     }
 
     return response.json() as Promise<{ id: string }>;
   }
 
-  async resolveMediaUrl(mediaId: string) {
-    const response = await fetch(`${this.graphBase}/${mediaId}`, {
+  async resolveMediaUrl(connectionId: string, mediaId: string) {
+    const credentials = await this.connections.credentials(connectionId);
+    const response = await fetch(`${this.graphBase(credentials.graphApiVersion)}/${mediaId}`, {
       headers: {
-        Authorization: `Bearer ${this.getRequired('WHATSAPP_ACCESS_TOKEN')}`,
+        Authorization: `Bearer ${credentials.accessToken}`,
       },
     });
 
@@ -149,7 +160,9 @@ export class WhatsappService {
   }
 
   async downloadMedia(mediaId: string) {
-    const resolved = await this.resolveMediaUrl(mediaId);
+    const message = await this.prisma.message.findFirst({ where: { mediaId }, select: { conversation: { select: { whatsappConnectionId: true } } } });
+    const credentials = await this.connections.credentials(message?.conversation.whatsappConnectionId ?? null);
+    const resolved = await this.resolveMediaUrl(credentials.id, mediaId);
 
     if (!resolved?.url) {
       throw new ServiceUnavailableException('WhatsApp media URL could not be resolved');
@@ -157,13 +170,13 @@ export class WhatsappService {
 
     const response = await fetch(resolved.url, {
       headers: {
-        Authorization: `Bearer ${this.getRequired('WHATSAPP_ACCESS_TOKEN')}`,
+        Authorization: `Bearer ${credentials.accessToken}`,
       },
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new ServiceUnavailableException(`WhatsApp media download failed: ${errorText}`);
+      
+      throw new ServiceUnavailableException(`WhatsApp media download failed: ${response.status}`);
     }
 
     const arrayBuffer = await response.arrayBuffer();
@@ -176,36 +189,28 @@ export class WhatsappService {
     };
   }
 
-  private async sendMessage(payload: Record<string, unknown>) {
-    const phoneNumberId = this.getRequired('WHATSAPP_PHONE_NUMBER_ID');
-    const response = await fetch(`${this.graphBase}/${phoneNumberId}/messages`, {
+  private async sendMessage(connectionId: string, payload: Record<string, unknown>) {
+    const credentials = await this.connections.credentials(connectionId);
+    const phoneNumberId = credentials.phoneNumberId;
+    const response = await fetch(`${this.graphBase(credentials.graphApiVersion)}/${phoneNumberId}/messages`, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${this.getRequired('WHATSAPP_ACCESS_TOKEN')}`,
+        Authorization: `Bearer ${credentials.accessToken}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(payload),
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new ServiceUnavailableException(`WhatsApp Cloud API failed: ${errorText}`);
+      
+      throw new ServiceUnavailableException(`WhatsApp Cloud API failed: ${response.status}`);
     }
 
     const data = (await response.json()) as CloudApiResponse;
     return data.messages?.[0]?.id ?? null;
   }
 
-  private get graphBase() {
-    const version = this.config.get<string>('META_GRAPH_API_VERSION') ?? 'v20.0';
+  private graphBase(version: string) {
     return `https://graph.facebook.com/${version}`;
-  }
-
-  private getRequired(key: string) {
-    const value = this.config.get<string>(key);
-    if (!value) {
-      throw new ServiceUnavailableException(`${key} is not configured`);
-    }
-    return value;
   }
 }

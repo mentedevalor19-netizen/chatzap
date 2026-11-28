@@ -125,6 +125,7 @@ export class ConversationsService {
           },
         },
       },
+      whatsappConnection: { select: { id: true, name: true, displayPhone: true } },
       assignedTo: {
         select: { id: true, name: true, email: true },
       },

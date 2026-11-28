@@ -43,7 +43,7 @@ export function ConversationItem({ conversation, selected, onSelect }: Conversat
           ))}
         </span>
         <span className="mt-1 block truncate text-xs text-muted-foreground">
-          {formatPhone(conversation.contact.phone)} · {preview}
+          {conversation.whatsappConnection ? `${conversation.whatsappConnection.name} (${conversation.whatsappConnection.displayPhone}) · ` : "Sem conexão · "}{formatPhone(conversation.contact.phone)} · {preview}
         </span>
       </span>
       <span className="flex flex-col items-end gap-1">

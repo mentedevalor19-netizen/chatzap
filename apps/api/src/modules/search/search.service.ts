@@ -41,6 +41,7 @@ export class SearchService {
         },
         include: {
           contact: { include: { tags: { include: { tag: true } } } },
+          whatsappConnection: { select: { id: true, name: true, displayPhone: true } },
           messages: { take: 1, orderBy: { createdAt: 'desc' } },
         },
         take: 12,

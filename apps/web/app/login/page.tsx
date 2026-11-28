@@ -14,8 +14,8 @@ export default function LoginPage() {
   const login = useAuthStore((state) => state.login);
   const token = useAuthStore((state) => state.accessToken);
   const hydrated = useAuthStore((state) => state.hydrated);
-  const [email, setEmail] = useState('admin@crm.local');
-  const [password, setPassword] = useState('admin123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {

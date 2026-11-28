@@ -341,6 +341,15 @@ export class MetaConversionsService {
     }
 
     const settings = await this.resolveSettings(input.organizationId);
+    if (input.conversationId) {
+      const conversation = await this.prisma.conversation.findFirst({
+        where: { id: input.conversationId, organizationId: input.organizationId },
+        select: { whatsappConnection: { select: { businessAccountId: true } } },
+      });
+      if (conversation?.whatsappConnection) {
+        settings.whatsappBusinessAccountId = conversation.whatsappConnection.businessAccountId;
+      }
+    }
     const missing = this.getMissingSettings(settings);
 
     if (!settings.isEnabled) {

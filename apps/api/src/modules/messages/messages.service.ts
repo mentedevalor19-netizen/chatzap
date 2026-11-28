@@ -83,7 +83,7 @@ export class MessagesService {
     let saved = draft;
 
     try {
-      const waMessageId = await this.sendThroughWhatsapp(conversation.contact.waId, dto);
+      const waMessageId = await this.sendThroughWhatsapp(await this.whatsapp.forConversation(user.organizationId, conversationId), conversation.contact.waId, dto);
       saved = await this.prisma.message.update({
         where: { id: draft.id },
         data: {
@@ -116,15 +116,15 @@ export class MessagesService {
     return saved;
   }
 
-  private async sendThroughWhatsapp(to: string, dto: SendMessageDto) {
+  private async sendThroughWhatsapp(connectionId: string, to: string, dto: SendMessageDto) {
     switch (dto.type) {
       case MessageType.TEXT:
-        return this.whatsapp.sendText(to, dto.body ?? '');
+        return this.whatsapp.sendText(connectionId, to, dto.body ?? '');
       case MessageType.IMAGE:
       case MessageType.VIDEO:
       case MessageType.AUDIO:
       case MessageType.DOCUMENT:
-        return this.whatsapp.sendMedia({
+        return this.whatsapp.sendMedia(connectionId, {
           type: dto.type,
           to,
           mediaId: dto.mediaId,
@@ -133,16 +133,16 @@ export class MessagesService {
           fileName: dto.fileName,
         });
       case MessageType.LOCATION:
-        return this.whatsapp.sendLocation(to, {
+        return this.whatsapp.sendLocation(connectionId, to, {
           latitude: dto.latitude ?? 0,
           longitude: dto.longitude ?? 0,
           name: dto.locationName,
           address: dto.locationAddress,
         });
       case MessageType.CONTACT:
-        return this.whatsapp.sendContact(to, dto.contactPayload ?? []);
+        return this.whatsapp.sendContact(connectionId, to, dto.contactPayload ?? []);
       case MessageType.TEMPLATE:
-        return this.whatsapp.sendTemplate({
+        return this.whatsapp.sendTemplate(connectionId, {
           to,
           name: dto.templateName ?? '',
           languageCode: dto.templateLanguageCode ?? 'pt_BR',

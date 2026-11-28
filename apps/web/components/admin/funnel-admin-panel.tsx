@@ -23,6 +23,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { FunnelStepSummary, FunnelStepType, FunnelSummary } from '@/lib/types';
+import { WhatsappConnectionsPanel } from '@/components/admin/whatsapp-connections-panel';
 import { FinanceAdminPanel } from '@/components/admin/finance-admin-panel';
 import { MetaConversionsAdminPanel } from '@/components/admin/meta-conversions-admin-panel';
 import { ProductsAdminPanel } from '@/components/admin/products-admin-panel';
@@ -56,7 +57,7 @@ const stepTypes: Array<{ value: FunnelStepType; label: string }> = [
   { value: 'DOCUMENT', label: 'Documento' },
 ];
 
-type AdminSection = 'automation' | 'team' | 'products' | 'sales' | 'finance' | 'meta';
+type AdminSection = 'whatsapp' | 'automation' | 'team' | 'products' | 'sales' | 'finance' | 'meta';
 
 const adminSections: Array<{
   value: AdminSection;
@@ -64,6 +65,7 @@ const adminSections: Array<{
   description: string;
   Icon: typeof Bot;
 }> = [
+  { value: 'whatsapp', label: 'WhatsApp', description: 'Números e credenciais da API oficial', Icon: Bot },
   {
     value: 'automation',
     label: 'Funil',
@@ -290,7 +292,7 @@ export function FunnelAdminPanel() {
         ) : null}
       </header>
 
-      <div className="grid gap-2 border-b border-border bg-card p-2 sm:grid-cols-2 xl:grid-cols-6">
+      <div className="grid gap-2 border-b border-border bg-card p-2 sm:grid-cols-2 xl:grid-cols-7">
         {adminSections.map((section) => (
           <button
             key={section.value}
@@ -385,6 +387,7 @@ export function FunnelAdminPanel() {
         {adminSection === 'sales' ? <SalesAdminPanel /> : null}
         {adminSection === 'finance' ? <FinanceAdminPanel /> : null}
         {adminSection === 'meta' ? <MetaConversionsAdminPanel /> : null}
+        {adminSection === 'whatsapp' ? <WhatsappConnectionsPanel /> : null}
       </div>
     </main>
   );
