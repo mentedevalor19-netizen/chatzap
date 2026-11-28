@@ -1,3 +1,5 @@
+> **Atualizacao para varios numeros:** siga [o guia de conexoes WhatsApp](whatsapp-connections.md). Cadastre o numero existente, vincule o historico e atualize a URL de callback na Meta.
+
 # Deploy no Coolify
 
 Este projeto deve ser publicado no Coolify como um recurso Docker Compose.
@@ -13,7 +15,7 @@ Use dois subdominios:
 O webhook da Meta ficara:
 
 ```txt
-https://api-crm.seudominio.com/api/v1/webhooks/whatsapp
+https://api-crm.seudominio.com/api/v1/webhooks/whatsapp/:connectionId
 ```
 
 ## Passo a passo
@@ -50,10 +52,7 @@ API_INTERNAL_URL=http://api:4000
 
 DEFAULT_ORGANIZATION_ID=demo-org
 META_GRAPH_API_VERSION=v20.0
-WHATSAPP_ACCESS_TOKEN=token-da-meta
-WHATSAPP_PHONE_NUMBER_ID=id-do-numero
-WHATSAPP_BUSINESS_ACCOUNT_ID=id-da-waba
-WHATSAPP_WEBHOOK_VERIFY_TOKEN=um-token-secreto-para-validacao
+WHATSAPP_CREDENTIALS_KEY=chave-aleatoria-de-64-caracteres-hexadecimais
 
 META_CAPI_ENABLED=false
 META_DATASET_ID=id-do-dataset-do-events-manager
@@ -118,8 +117,8 @@ Depois do deploy, entre no CRM e configure:
 
 No app da Meta, configure o webhook:
 
-- Callback URL: `https://api-crm.seudominio.com/api/v1/webhooks/whatsapp`
-- Verify token: o mesmo valor de `WHATSAPP_WEBHOOK_VERIFY_TOKEN`
+- Callback URL: `https://api-crm.seudominio.com/api/v1/webhooks/whatsapp/:connectionId`
+- Verify token: o mesmo token informado em Admin > WhatsApp
 
 Assine os eventos de mensagens e status do WhatsApp Business Account.
 
@@ -148,8 +147,8 @@ O CRM usa um proxy interno em:
 https://api-crm.seudominio.com/api/v1/whatsapp/media/:mediaId
 ```
 
-Esse endpoint resolve a URL temporaria na Meta, baixa com o token configurado em `WHATSAPP_ACCESS_TOKEN` e entrega imagem, audio, video ou documento para o painel.
-Se audio/video/documento nao abrir, confirme que `WHATSAPP_ACCESS_TOKEN` esta valido e que a midia ainda existe na Meta.
+Esse endpoint resolve a URL temporaria na Meta, baixa com o token cadastrado na conexao da conversa e entrega imagem, audio, video ou documento para o painel.
+Se audio/video/documento nao abrir, confirme que o token da conexao esta valido e que a midia ainda existe na Meta.
 
 ## Meta Ads e Conversions API
 
