@@ -67,6 +67,8 @@ export interface ContactSummary {
 }
 
 export interface ConversationSummary {
+  whatsappConnectionId?: string | null;
+  whatsappConnection?: { id: string; name: string; displayPhone: string } | null;
   id: string;
   status: ConversationStatus;
   unreadCount: number;
